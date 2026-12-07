@@ -7,7 +7,8 @@ REVOKE ALL PRIVILEGES ON TABLE
   public.categories,
   public.suppliers,
   public.products,
-  public.stock_movements
+  public.stock_movements,
+  public.cash_opnames
 FROM anon, authenticated;
 
 GRANT USAGE ON SCHEMA public TO anon;
@@ -18,6 +19,8 @@ GRANT SELECT (id, sku, name, category_id, supplier_id, unit, unit_cost, minimum_
   ON public.products TO anon;
 GRANT SELECT (id, product_id, movement_type, quantity, note, created_at)
   ON public.stock_movements TO anon;
+GRANT SELECT (id, opname_date, system_balance, physical_balance, difference, counted_by, note, created_at)
+  ON public.cash_opnames TO anon;
 
 DROP POLICY IF EXISTS public_read_categories ON public.categories;
 CREATE POLICY public_read_categories ON public.categories
@@ -33,6 +36,10 @@ CREATE POLICY public_read_products ON public.products
 
 DROP POLICY IF EXISTS public_read_stock_movements ON public.stock_movements;
 CREATE POLICY public_read_stock_movements ON public.stock_movements
+  FOR SELECT TO anon USING (true);
+
+DROP POLICY IF EXISTS public_read_cash_opnames ON public.cash_opnames;
+CREATE POLICY public_read_cash_opnames ON public.cash_opnames
   FOR SELECT TO anon USING (true);
 
 COMMIT;
