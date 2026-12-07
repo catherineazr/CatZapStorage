@@ -25,6 +25,7 @@
           <button class="nav-item" data-view="products" type="button"><span class="nav-icon">▦</span>Perlengkapan</button>
           <button class="nav-item" data-view="movements" type="button"><span class="nav-icon">⇄</span>Mutasi stok</button>
           <button class="nav-item" data-view="masters" type="button"><span class="nav-icon">☷</span>Data referensi</button>
+          <button class="nav-item" data-view="cash-opname" type="button"><span class="nav-icon">◈</span>Opname kas</button>
         </nav>
 
         <div class="sidebar-bottom">
@@ -98,6 +99,38 @@
               <section class="panel master-panel"><div class="panel-heading"><div><p class="eyebrow">RELASI PENGADAAN</p><h2>Pemasok</h2></div><span class="panel-count" id="supplier-count">0</span></div><form id="supplier-form" class="supplier-form"><label><span>Nama pemasok</span><input name="name" placeholder="Contoh: Sumber Elektronik" required maxlength="120"></label><div class="form-row"><label><span>Kontak</span><input name="contact_name" placeholder="Nama kontak" maxlength="100"></label><label><span>Telepon</span><input name="phone" placeholder="Nomor telepon" maxlength="40"></label></div><label><span>Email</span><input name="email" type="email" placeholder="email@pemasok.id" maxlength="160"></label><button class="button button-primary" type="submit">＋ Tambah pemasok</button></form><ul class="master-list supplier-list" id="supplier-list"></ul></section>
             </div>
           </section>
+
+          <section class="view" id="view-cash-opname" aria-labelledby="cash-opname-title" hidden>
+            <div class="page-heading">
+              <div><p class="eyebrow">AUDIT KAS</p><h1 id="cash-opname-title">Opname kas</h1><p class="subheading">Bandingkan saldo kas catatan sistem dengan hasil hitung fisik.</p></div>
+              <button class="button button-primary" data-action="add-cash-opname" type="button">＋ Catat opname</button>
+            </div>
+            <section class="panel">
+              <div class="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Tanggal</th>
+                      <th>Saldo sistem</th>
+                      <th>Saldo fisik</th>
+                      <th>Selisih</th>
+                      <th>Status</th>
+                      <th>Pemeriksa</th>
+                      <th>Catatan</th>
+                      <th><span class="visually-hidden">Aksi</span></th>
+                    </tr>
+                  </thead>
+                  <tbody id="cash-opnames-body"></tbody>
+                </table>
+              </div>
+              <div class="empty-state" id="cash-opnames-empty" hidden>
+                <span class="empty-mark">◈</span>
+                <strong>Belum ada data opname kas</strong>
+                <p>Catat hasil pemeriksaan kas pertama untuk memantau selisih.</p>
+                <button class="button button-primary" data-action="add-cash-opname" type="button">Catat opname</button>
+              </div>
+            </section>
+          </section>
         </div>
       </main>
     </div>
@@ -115,6 +148,21 @@
         <div class="modal-heading"><div><p class="eyebrow">PERUBAHAN PERSEDIAAN</p><h2>Catat mutasi</h2></div><button class="icon-button" type="button" data-close="movement-dialog" aria-label="Tutup">×</button></div>
         <div class="form-grid"><label class="span-all"><span>Barang</span><select name="product_id" required><option value="">Pilih barang</option></select></label><fieldset class="span-all movement-type"><legend>Jenis mutasi</legend><label><input type="radio" name="movement_type" value="in" checked><span>↓ Barang masuk</span></label><label><input type="radio" name="movement_type" value="out"><span>↑ Barang keluar</span></label></fieldset><label class="span-all"><span>Jumlah</span><input name="quantity" type="number" min="1" step="1" required placeholder="0"></label><label class="span-all"><span>Catatan <small>(opsional)</small></span><input name="note" maxlength="240" placeholder="Contoh: Pembelian bulanan"></label></div>
         <div class="modal-actions"><button class="button button-danger modal-delete" id="movement-delete" type="button" hidden>Hapus mutasi</button><button class="button button-secondary" type="button" data-close="movement-dialog">Batal</button><button class="button button-primary" type="submit">Simpan mutasi</button></div>
+      </form>
+    </dialog>
+
+    <dialog class="modal" id="cash-opname-dialog">
+      <form id="cash-opname-form" method="dialog">
+        <div class="modal-heading"><div><p class="eyebrow">PEMERIKSAAN KAS</p><h2>Catat opname kas</h2></div><button class="icon-button" type="button" data-close="cash-opname-dialog" aria-label="Tutup">×</button></div>
+        <div class="form-grid">
+          <label><span>Tanggal opname</span><input name="opname_date" type="date" required></label>
+          <label><span>Pemeriksa <small>(opsional)</small></span><input name="counted_by" placeholder="Nama pemeriksa" maxlength="100"></label>
+          <label><span>Saldo sistem (Rp)</span><input name="system_balance" type="number" min="0" step="100" value="0" required></label>
+          <label><span>Saldo fisik (Rp)</span><input name="physical_balance" type="number" min="0" step="100" value="0" required></label>
+          <label class="span-all"><span>Selisih otomatis (Fisik − Sistem)</span><input id="cash-opname-diff-preview" type="text" value="Rp 0 (Sesuai)" readonly tabindex="-1"></label>
+          <label class="span-all"><span>Catatan <small>(opsional)</small></span><input name="note" maxlength="240" placeholder="Contoh: Selisih uang kembalian belum dicatat"></label>
+        </div>
+        <div class="modal-actions"><button class="button button-danger modal-delete" id="cash-opname-delete" type="button" hidden>Hapus opname</button><button class="button button-secondary" type="button" data-close="cash-opname-dialog">Batal</button><button class="button button-primary" type="submit">Simpan opname</button></div>
       </form>
     </dialog>
 
