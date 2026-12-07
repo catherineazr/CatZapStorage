@@ -4,8 +4,10 @@ const state = {
   movements: [],
   categories: [],
   suppliers: [],
+  cashOpnames: [],
   editingProductId: null,
   editingMovementId: null,
+  editingCashOpnameId: null,
   activeView: "overview",
   activeCategoryId: null,
 };
@@ -156,6 +158,30 @@ async function publicApi(path, options = {}) {
     }
     return publicSupabase("suppliers?select=id,name&order=name.asc");
   }
+  if (requestUrl.pathname === "/api/cash-opnames") {
+    if (method === "POST") {
+      return publicSupabase("cash_opnames?select=*", {
+        method,
+        headers: { Prefer: "return=representation" },
+        body: options.body,
+      });
+    }
+    return publicSupabase("cash_opnames?select=id,opname_date,system_balance,physical_balance,difference,counted_by,note,created_at&order=opname_date.desc,created_at.desc&limit=100");
+  }
+  const opnameMatch = requestUrl.pathname.match(/^\/api\/cash-opnames\/([^/]+)$/);
+  if (opnameMatch && method === "PATCH") {
+    return publicSupabase(`cash_opnames?id=eq.${encodeURIComponent(opnameMatch[1])}&select=*`, {
+      method,
+      headers: { Prefer: "return=representation" },
+      body: options.body,
+    });
+  }
+  if (opnameMatch && method === "DELETE") {
+    return publicSupabase(`cash_opnames?id=eq.${encodeURIComponent(opnameMatch[1])}&select=id`, {
+      method,
+      headers: { Prefer: "return=representation" },
+    });
+  }
   throw new Error("Endpoint publik tidak tersedia.");
 }
 
@@ -197,6 +223,13 @@ function stockStatus(product) {
   if (product.stock_quantity <= 0) return '<span class="status status-empty">Habis</span>';
   if (product.stock_quantity <= product.minimum_stock) return '<span class="status status-low">Menipis</span>';
   return '<span class="status status-ok">Tersedia</span>';
+}
+
+function cashOpnameStatus(diff) {
+  const value = Number(diff);
+  if (value === 0) return '<span class="status status-ok">Sesuai</span>';
+  if (value > 0) return '<span class="status status-low">Lebih</span>';
+  return '<span class="status status-empty">Kurang</span>';
 }
 
 function productNameCell(product) {
@@ -272,6 +305,25 @@ function renderMovements() {
   byId("movements-empty").hidden = state.movements.length > 0;
 }
 
+function renderCashOpnames() {
+  const body = byId("cash-opnames-body");
+  body.innerHTML = state.cashOpnames.map((item) => {
+    const diff = Number(item.difference);
+    const diffLabel = `${diff > 0 ? "+" : ""}${rupiah.format(diff)}`;
+    return `<tr>
+      <td>${formatDate(item.opname_date)}</td>
+      <td>${rupiah.format(item.system_balance)}</td>
+      <td>${rupiah.format(item.physical_balance)}</td>
+      <td><span class="stock-value ${diff !== 0 ? "is-low" : ""}">${diffLabel}</span></td>
+      <td>${cashOpnameStatus(diff)}</td>
+      <td>${escapeHtml(item.counted_by || "—")}</td>
+      <td>${escapeHtml(item.note || "—")}</td>
+      <td><div class="row-actions"><button class="table-action" type="button" data-edit-opname="${escapeHtml(item.id)}">Ubah</button><button class="table-action table-action-danger" type="button" data-delete-opname="${escapeHtml(item.id)}">Hapus</button></div></td>
+    </tr>`;
+  }).join("");
+  byId("cash-opnames-empty").hidden = state.cashOpnames.length > 0;
+}
+
 function renderMasters() {
   byId("category-count").textContent = numberFormat.format(state.categories.length);
   byId("supplier-count").textContent = numberFormat.format(state.suppliers.length);
@@ -307,27 +359,29 @@ function fillSelect(select, items, placeholder, label = (item) => item.name) {
 function formatDate(value, includeTime = false) {
   const options = includeTime
     ? { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }
-    : { day: "2-digit", month: "short" };
+    : { day: "2-digit", month: "short", year: "numeric" };
   return new Intl.DateTimeFormat("id-ID", options).format(new Date(value));
 }
 
 async function refreshData() {
   setConnectionStatus("checking");
   try {
-    const [health, overview, products, movements, categories, suppliers] = await Promise.all([
+    const [health, overview, products, movements, categories, suppliers, cashOpnames] = await Promise.all([
       api("/api/health"),
       api("/api/overview"),
       api("/api/products"),
       api("/api/movements"),
       api("/api/categories"),
       api("/api/suppliers"),
+      api("/api/cash-opnames"),
     ]);
-    Object.assign(state, { overview, products, movements, categories, suppliers });
+    Object.assign(state, { overview, products, movements, categories, suppliers, cashOpnames });
     renderOverview();
     renderProducts();
     renderMovements();
     renderMasters();
     renderCategoryShortcuts();
+    renderCashOpnames();
     setConnectionStatus(health.connected ? "connected" : "error");
   } catch (error) {
     setConnectionStatus("error");
@@ -343,7 +397,13 @@ function setView(view) {
     section.classList.toggle("is-visible", active);
   });
   document.querySelectorAll("[data-view]").forEach((button) => button.classList.toggle("is-active", button.dataset.view === view && button.classList.contains("nav-item")));
-  byId("current-section").textContent = ({ overview: "Ringkasan", products: "Perlengkapan", movements: "Mutasi stok", masters: "Data referensi" })[view];
+  byId("current-section").textContent = ({
+    overview: "Ringkasan",
+    products: "Perlengkapan",
+    movements: "Mutasi stok",
+    masters: "Data referensi",
+    "cash-opname": "Opname kas",
+  })[view];
 }
 
 function openProductDialog(product = null) {
@@ -384,6 +444,31 @@ function openMovementDialog(movement = null) {
   byId("movement-dialog").showModal();
 }
 
+function updateCashOpnameDiffPreview() {
+  const form = byId("cash-opname-form");
+  const systemVal = Number(form.elements.system_balance.value) || 0;
+  const physicalVal = Number(form.elements.physical_balance.value) || 0;
+  const diff = physicalVal - systemVal;
+  const label = diff === 0 ? "Sesuai" : diff > 0 ? "Lebih" : "Kurang";
+  byId("cash-opname-diff-preview").value = `${diff > 0 ? "+" : ""}${rupiah.format(diff)} (${label})`;
+}
+
+function openCashOpnameDialog(opname = null) {
+  const form = byId("cash-opname-form");
+  form.reset();
+  state.editingCashOpnameId = opname?.id || null;
+  byId("cash-opname-dialog").querySelector(".modal-heading h2").textContent = opname ? "Ubah opname kas" : "Catat opname kas";
+  form.elements.opname_date.value = opname?.opname_date || new Date().toISOString().slice(0, 10);
+  form.elements.counted_by.value = opname?.counted_by || "";
+  form.elements.system_balance.value = opname?.system_balance ?? 0;
+  form.elements.physical_balance.value = opname?.physical_balance ?? 0;
+  form.elements.note.value = opname?.note || "";
+  form.querySelector('button[type="submit"]').textContent = opname ? "Simpan perubahan" : "Simpan opname";
+  byId("cash-opname-delete").hidden = !opname;
+  updateCashOpnameDiffPreview();
+  byId("cash-opname-dialog").showModal();
+}
+
 document.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", () => setView(button.dataset.view)));
 byId("category-shortcuts").addEventListener("click", (event) => {
   const button = event.target.closest("[data-category-id]");
@@ -405,6 +490,7 @@ document.querySelectorAll('[data-view="products"]').forEach((button) => button.a
 }));
 document.querySelectorAll('[data-action="add-product"]').forEach((button) => button.addEventListener("click", () => openProductDialog()));
 document.querySelectorAll('[data-action="add-movement"]').forEach((button) => button.addEventListener("click", () => openMovementDialog()));
+document.querySelectorAll('[data-action="add-cash-opname"]').forEach((button) => button.addEventListener("click", () => openCashOpnameDialog()));
 byId("product-open").addEventListener("click", () => openProductDialog());
 byId("movement-open").addEventListener("click", () => openMovementDialog());
 document.querySelectorAll("[data-close]").forEach((button) => button.addEventListener("click", () => byId(button.dataset.close).close()));
@@ -468,6 +554,38 @@ byId("movement-delete").addEventListener("click", () => {
   if (state.editingMovementId && confirm("Hapus mutasi ini? Saldo stok akan disesuaikan.")) deleteMovement(state.editingMovementId);
 });
 
+async function deleteCashOpname(opnameId) {
+  try {
+    await api(`/api/cash-opnames/${encodeURIComponent(opnameId)}`, { method: "DELETE" });
+    if (byId("cash-opname-dialog").open) byId("cash-opname-dialog").close();
+    state.editingCashOpnameId = null;
+    showToast("Data opname kas berhasil dihapus.");
+    await refreshData();
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+byId("cash-opnames-body").addEventListener("click", (event) => {
+  const deleteButton = event.target.closest("[data-delete-opname]");
+  if (deleteButton) {
+    const item = state.cashOpnames.find((row) => row.id === deleteButton.dataset.deleteOpname);
+    if (item && confirm("Hapus catatan opname kas ini?")) deleteCashOpname(item.id);
+    return;
+  }
+  const editButton = event.target.closest("[data-edit-opname]");
+  if (!editButton) return;
+  const item = state.cashOpnames.find((row) => row.id === editButton.dataset.editOpname);
+  if (item) openCashOpnameDialog(item);
+});
+
+byId("cash-opname-delete").addEventListener("click", () => {
+  if (state.editingCashOpnameId && confirm("Hapus catatan opname kas ini?")) deleteCashOpname(state.editingCashOpnameId);
+});
+
+byId("cash-opname-form").elements.system_balance.addEventListener("input", updateCashOpnameDiffPreview);
+byId("cash-opname-form").elements.physical_balance.addEventListener("input", updateCashOpnameDiffPreview);
+
 byId("product-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
@@ -500,6 +618,32 @@ byId("movement-form").addEventListener("submit", async (event) => {
     byId("movement-dialog").close();
     showToast(state.editingMovementId ? "Perubahan mutasi tersimpan." : "Mutasi stok berhasil dicatat.");
     state.editingMovementId = null;
+    await refreshData();
+  } catch (error) {
+    showToast(error.message, true);
+  }
+});
+
+byId("cash-opname-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const payload = Object.fromEntries(new FormData(event.currentTarget));
+  payload.system_balance = Number(payload.system_balance);
+  payload.physical_balance = Number(payload.physical_balance);
+  payload.counted_by = payload.counted_by.trim() || null;
+  payload.note = payload.note.trim() || null;
+  try {
+    await api(
+      state.editingCashOpnameId
+        ? `/api/cash-opnames/${encodeURIComponent(state.editingCashOpnameId)}`
+        : "/api/cash-opnames",
+      {
+        method: state.editingCashOpnameId ? "PATCH" : "POST",
+        body: JSON.stringify(payload),
+      }
+    );
+    byId("cash-opname-dialog").close();
+    showToast(state.editingCashOpnameId ? "Perubahan opname kas tersimpan." : "Opname kas berhasil dicatat.");
+    state.editingCashOpnameId = null;
     await refreshData();
   } catch (error) {
     showToast(error.message, true);
