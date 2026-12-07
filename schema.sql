@@ -39,15 +39,28 @@ CREATE TABLE IF NOT EXISTS public.stock_movements (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS public.cash_opnames (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  opname_date date NOT NULL DEFAULT current_date,
+  system_balance numeric(14, 2) NOT NULL DEFAULT 0 CHECK (system_balance >= 0),
+  physical_balance numeric(14, 2) NOT NULL DEFAULT 0 CHECK (physical_balance >= 0),
+  difference numeric(14, 2) GENERATED ALWAYS AS (physical_balance - system_balance) STORED,
+  counted_by text,
+  note text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE INDEX IF NOT EXISTS products_category_id_idx ON public.products(category_id);
 CREATE INDEX IF NOT EXISTS products_supplier_id_idx ON public.products(supplier_id);
 CREATE INDEX IF NOT EXISTS stock_movements_product_created_idx ON public.stock_movements(product_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS stock_movements_created_at_idx ON public.stock_movements(created_at DESC);
+CREATE INDEX IF NOT EXISTS cash_opnames_date_idx ON public.cash_opnames(opname_date DESC, created_at DESC);
 
 ALTER TABLE public.categories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.suppliers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.stock_movements ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.cash_opnames ENABLE ROW LEVEL SECURITY;
 
 CREATE OR REPLACE FUNCTION public.record_stock_movement(
   p_product_id uuid,
@@ -223,4 +236,4 @@ REVOKE ALL ON FUNCTION public.delete_stock_movement(uuid) FROM PUBLIC, anon, aut
 GRANT EXECUTE ON FUNCTION public.record_stock_movement(uuid, text, integer, text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.update_stock_movement(uuid, uuid, text, integer, text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.delete_stock_movement(uuid) TO service_role;
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.categories, public.suppliers, public.products, public.stock_movements TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.categories, public.suppliers, public.products, public.stock_movements, public.cash_opnames TO service_role;
