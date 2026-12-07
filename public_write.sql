@@ -5,7 +5,7 @@ BEGIN;
 
 GRANT USAGE ON SCHEMA public TO anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE
-  ON public.categories, public.suppliers, public.products, public.stock_movements
+  ON public.categories, public.suppliers, public.products, public.stock_movements, public.cash_opnames
   TO anon, authenticated;
 
 DROP POLICY IF EXISTS public_full_categories ON public.categories;
@@ -22,6 +22,10 @@ CREATE POLICY public_full_products ON public.products
 
 DROP POLICY IF EXISTS public_full_stock_movements ON public.stock_movements;
 CREATE POLICY public_full_stock_movements ON public.stock_movements
+  FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS public_full_cash_opnames ON public.cash_opnames;
+CREATE POLICY public_full_cash_opnames ON public.cash_opnames
   FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
 
 GRANT EXECUTE ON FUNCTION public.record_stock_movement(uuid, text, integer, text)
